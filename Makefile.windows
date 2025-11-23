@@ -1,0 +1,34 @@
+# Windows Makefile for rover emulator
+# Requires MinGW or MSYS2
+
+CXX := g++
+CXXFLAGS := -Wall -Wextra -O2 -std=c++17
+
+SRC_DIR := emulator
+BUILD_DIR := .
+DATA_DIR := data
+
+SRCS := $(SRC_DIR)/rover_emulator_windows.cpp
+HDRS := $(SRC_DIR)/rover_profiles.h
+TARGET := $(BUILD_DIR)/rover_emulator.exe
+
+all: $(TARGET) extract
+
+$(TARGET): $(SRCS) $(HDRS)
+	$(CXX) $(CXXFLAGS) $(SRCS) -o $(TARGET) -lws2_32
+
+extract:
+	@if not exist "data\rover1.dat" ( \
+		echo Extracting data files... && \
+		tar -xJf data\rover1.dat.tar.xz -C data\ && \
+		tar -xJf data\rover2.dat.tar.xz -C data\ && \
+		tar -xJf data\rover3.dat.tar.xz -C data\ && \
+		tar -xJf data\rover4.dat.tar.xz -C data\ && \
+		tar -xJf data\rover5.dat.tar.xz -C data\ \
+	)
+
+clean:
+	del /Q $(TARGET) 2>nul || true
+
+.PHONY: all clean extract
+

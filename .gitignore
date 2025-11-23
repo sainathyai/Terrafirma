@@ -1,0 +1,43 @@
+# Build directories
+build/
+bin/
+lib/
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.dll
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.cmake
+!CMakeLists.txt
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Compiled files
+*.obj
+*.pdb
+
+# Test outputs
+test_output/
+*.log
+
+# Data files (if extracted)
+data/*.dat
+!data/*.tar.xz
+
+# Third party (if using submodules, keep .gitmodules)
+third_party/*
+!third_party/.gitkeep
+
