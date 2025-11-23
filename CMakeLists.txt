@@ -37,9 +37,11 @@ endif()
 # ImGui
 if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/imgui)
     add_subdirectory(third_party/imgui)
+    set(IMGUI_AVAILABLE TRUE)
 else()
     message(WARNING "ImGui not found. Please clone it to third_party/imgui")
     message(STATUS "Run: git submodule add https://github.com/ocornut/imgui.git third_party/imgui")
+    set(IMGUI_AVAILABLE FALSE)
 endif()
 
 # Include directories
@@ -75,6 +77,7 @@ endif()
 if(TARGET imgui)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui)
     target_compile_definitions(${PROJECT_NAME} PRIVATE IMGUI_IMPL_OPENGL_LOADER_GL3)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE IMGUI_AVAILABLE)
 endif()
 
 # Compiler options
