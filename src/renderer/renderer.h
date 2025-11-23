@@ -2,7 +2,12 @@
 #define RENDERER_H
 
 #include <GLFW/glfw3.h>
+#ifdef USE_GLAD
 #include <glad/glad.h>
+#else
+#define GLFW_INCLUDE_NONE
+#include <gl/GL.h>
+#endif
 #include <memory>
 
 class Renderer {

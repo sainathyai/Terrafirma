@@ -1,5 +1,11 @@
 #include "point_cloud_renderer.h"
+#ifdef USE_GLAD
 #include <glad/glad.h>
+#else
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#include <gl/GL.h>
+#endif
 #include <iostream>
 #include <glm/gtc/type_ptr.hpp>
 

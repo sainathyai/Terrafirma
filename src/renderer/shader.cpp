@@ -2,7 +2,13 @@
 #include <fstream>
 #include <sstream>
 #include <iostream>
+#ifdef USE_GLAD
 #include <glad/glad.h>
+#else
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#include <gl/GL.h>
+#endif
 
 Shader::Shader() : ID_(0) {
 }

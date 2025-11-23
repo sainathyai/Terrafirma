@@ -1,5 +1,12 @@
 #include "renderer.h"
+#ifdef USE_GLAD
 #include <glad/glad.h>
+#else
+// Use GLFW's OpenGL loader
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#include <gl/GL.h>
+#endif
 #include <iostream>
 
 Renderer::Renderer() : window_(nullptr), initialized_(false) {
@@ -12,11 +19,18 @@ bool Renderer::initialize(GLFWwindow* window) {
     window_ = window;
     glfwMakeContextCurrent(window);
 
-    // Initialize GLAD
+    // Initialize OpenGL loader
+#ifdef USE_GLAD
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) {
         std::cerr << "Error: Failed to initialize GLAD" << std::endl;
         return false;
     }
+#else
+    // GLFW already provides OpenGL context, just check version
+    int major, minor;
+    glfwGetVersion(&major, &minor, nullptr);
+    std::cout << "Using GLFW OpenGL loader (GLFW " << major << "." << minor << ")" << std::endl;
+#endif
 
     // OpenGL settings
     glEnable(GL_DEPTH_TEST);

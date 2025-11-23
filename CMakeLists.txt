@@ -21,11 +21,15 @@ find_package(glfw3 REQUIRED)
 find_package(glm QUIET)
 
 # GLAD (OpenGL loader)
-if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/glad)
+# Option 1: Use GLAD if available
+if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/glad/include/glad/glad.h)
     add_subdirectory(third_party/glad)
+    set(USE_GLAD TRUE)
+# Option 2: Use system OpenGL loader (GLFW provides one)
 else()
-    message(WARNING "GLAD not found. Please add GLAD to third_party/glad")
-    message(STATUS "You can generate GLAD at https://glad.dav1d.de/")
+    message(STATUS "GLAD not found, using GLFW's OpenGL loader")
+    set(USE_GLAD FALSE)
+    # We'll use GLFW's built-in loader
 endif()
 
 # GLM fallback
@@ -71,6 +75,10 @@ target_link_libraries(${PROJECT_NAME}
 if(TARGET glad)
     target_link_libraries(${PROJECT_NAME} PRIVATE glad)
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/third_party/glad/include)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE USE_GLAD)
+else()
+    # Use GLFW's OpenGL loader - we'll modify code to use glfwGetProcAddress directly
+    target_compile_definitions(${PROJECT_NAME} PRIVATE USE_GLFW_LOADER)
 endif()
 
 # ImGui linking
