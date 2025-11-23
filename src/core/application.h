@@ -12,6 +12,7 @@
 #include "../renderer/point_cloud_renderer.h"
 #include "../renderer/terrain_renderer.h"
 #include "../input/input_handler.h"
+#include "../ui/ui_manager.h"
 #include <GLFW/glfw3.h>
 #include <memory>
 
@@ -48,11 +49,17 @@ private:
     std::unique_ptr<PointCloudRenderer> pointCloudRenderer_;
     std::unique_ptr<TerrainRenderer> terrainRenderer_;
     std::unique_ptr<InputHandler> inputHandler_;
+    std::unique_ptr<UIManager> uiManager_;
+
+    // UI state
+    int selectedRover_;
+    uint8_t commandButtonStates_;
 
     // Processing
     void processReceivedPackets();
     void updateVisualization();
     void renderFrame();
+    void sendButtonCommands();
 
     // Window callbacks
     static void framebufferSizeCallback(GLFWwindow* window, int width, int height);

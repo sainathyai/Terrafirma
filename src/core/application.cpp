@@ -1,10 +1,13 @@
 #include "application.h"
 #include "../network/packet_parser.h"
+#include "../ui/ui_manager.h"
 #include <iostream>
 #include <glm/gtc/type_ptr.hpp>
+#include <glm/gtx/string_cast.hpp>
 
 Application::Application() 
-    : window_(nullptr), windowWidth_(1280), windowHeight_(720) {
+    : window_(nullptr), windowWidth_(1280), windowHeight_(720),
+      selectedRover_(1), commandButtonStates_(0) {
 }
 
 Application::~Application() {
@@ -49,6 +52,12 @@ bool Application::initialize() {
     // Initialize input handler
     inputHandler_ = std::make_unique<InputHandler>(window_, camera_.get());
     inputHandler_->setupCallbacks();
+
+    // Initialize UI manager
+    uiManager_ = std::make_unique<UIManager>();
+    if (!uiManager_->initialize(window_)) {
+        std::cerr << "Warning: Failed to initialize UI manager" << std::endl;
+    }
 
     // Initialize rover manager
     roverManager_ = std::make_unique<RoverManager>();
@@ -99,6 +108,14 @@ void Application::run() {
     while (!glfwWindowShouldClose(window_)) {
         // Process input
         inputHandler_->processInput();
+        
+        // Handle keyboard shortcuts for rover selection
+        for (int i = 1; i <= 5; ++i) {
+            if (glfwGetKey(window_, GLFW_KEY_1 + i - 1) == GLFW_PRESS) {
+                selectedRover_ = i;
+            }
+        }
+        
         glfwPollEvents();
 
         // Process received packets
@@ -106,6 +123,20 @@ void Application::run() {
 
         // Update visualization
         updateVisualization();
+
+        // Update camera follow mode
+        if (camera_->isFollowMode()) {
+            auto roverState = stateManager_->getState(selectedRover_);
+            if (roverState.isValid) {
+                // Calculate forward direction from yaw
+                float yawRad = glm::radians(roverState.rotation.z);
+                glm::vec3 forward(cosf(yawRad), 0.0f, sinf(yawRad));
+                camera_->followTarget(roverState.position, forward);
+            }
+        }
+
+        // Send button commands if changed
+        sendButtonCommands();
 
         // Render frame
         renderFrame();
@@ -195,7 +226,35 @@ void Application::renderFrame() {
     auto roverStates = stateManager_->getAllStates();
     roverRenderer_->render(roverStates, view, projection);
 
+    // Render UI
+    if (uiManager_) {
+        uiManager_->beginFrame();
+        
+        // Update UI with current state
+        auto roverState = stateManager_->getState(selectedRover_);
+        uiManager_->renderRoverSelectionPanel(selectedRover_);
+        uiManager_->renderStatusPanel(roverState);
+        uiManager_->renderCommandPanel(selectedRover_, commandButtonStates_);
+        uiManager_->renderCameraControls(camera_.get());
+        
+        uiManager_->endFrame();
+    }
+
     renderer_->endFrame();
+}
+
+void Application::sendButtonCommands() {
+    if (!roverManager_) {
+        return;
+    }
+    
+    auto* rover = roverManager_->getRover(selectedRover_);
+    if (!rover || !rover->isConnected()) {
+        return;
+    }
+    
+    // Send command to rover
+    rover->getCmdSocket().send(&commandButtonStates_, 1, rover->getCmdPort());
 }
 
 void Application::shutdown() {
