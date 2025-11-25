@@ -30,14 +30,30 @@ bool RoverConnection::initialize() {
         return false;
     }
 
+    // Bind receiving sockets to ports (required to receive UDP data)
+    // The emulator sends to these ports, we bind to receive from them
+    if (!poseSocket_->bind(posePort_)) {
+        std::cerr << "Error: Failed to bind pose socket to port " << posePort_ 
+                  << " for rover " << roverID_ << std::endl;
+        return false;
+    }
+    
+    if (!lidarSocket_->bind(lidarPort_)) {
+        std::cerr << "Error: Failed to bind LiDAR socket to port " << lidarPort_ 
+                  << " for rover " << roverID_ << std::endl;
+        return false;
+    }
+    
+    if (!telemSocket_->bind(telemPort_)) {
+        std::cerr << "Error: Failed to bind telemetry socket to port " << telemPort_ 
+                  << " for rover " << roverID_ << std::endl;
+        return false;
+    }
+
     // Set non-blocking mode for receiving
     poseSocket_->setNonBlocking(true);
     lidarSocket_->setNonBlocking(true);
     telemSocket_->setNonBlocking(true);
-
-    // Bind command socket to receive commands (if needed)
-    // Note: We don't bind the receiving sockets - we just create them to receive
-    // The emulator sends to these ports, we receive from them
 
     isConnected_ = true;
     return true;

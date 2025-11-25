@@ -1,19 +1,18 @@
 #include "camera.h"
 #include <cmath>
 #include <algorithm>
+#include <glm/gtx/quaternion.hpp>
 
 Camera::Camera() 
-    : position_(0.0f, 0.0f, 10.0f),
+    : position_(0.0f, 50.0f, 0.0f),
       target_(0.0f, 0.0f, 0.0f),
-      up_(0.0f, 1.0f, 0.0f),
+      up_(0.0f, 0.0f, -1.0f),
       fov_(45.0f),
       nearPlane_(0.1f),
       farPlane_(1000.0f),
-      yaw_(-90.0f),
-      pitch_(0.0f),
-      distance_(10.0f),
+      distance_(50.0f),
       followMode_(false),
-      followOffset_(0.0f, 5.0f, 10.0f) {
+      followOffset_(-40.0f, 25.0f, 0.0f) {  // Behind and above the rover (negative X = behind)
 }
 
 Camera::~Camera() {
@@ -21,12 +20,13 @@ Camera::~Camera() {
 
 void Camera::setPosition(const glm::vec3& position) {
     position_ = position;
-    updateTargetFromPosition();
+    // Update distance based on new position
+    distance_ = glm::length(position_ - target_);
 }
 
 void Camera::setTarget(const glm::vec3& target) {
     target_ = target;
-    updatePositionFromTarget();
+    distance_ = glm::length(position_ - target_);
 }
 
 void Camera::setUp(const glm::vec3& up) {
@@ -46,20 +46,61 @@ void Camera::translate(const glm::vec3& delta) {
     target_ += delta;
 }
 
-void Camera::rotate(float yaw, float pitch) {
-    yaw_ += yaw;
-    pitch_ += pitch;
+void Camera::rotate(float deltaX, float deltaY) {
+    // Arcball rotation: rotate camera around target based on mouse movement
+    // Full 3D rotation - no angle limits
     
-    // Clamp pitch
-    pitch_ = std::clamp(pitch_, -89.0f, 89.0f);
+    float sensitivity = 0.002f;  // Radians per pixel (lower = slower rotation)
     
-    updatePositionFromAngles();
+    // Get current camera direction (from target to camera)
+    glm::vec3 direction = glm::normalize(position_ - target_);
+    
+    // Get camera's current right vector from up and direction
+    glm::vec3 right = glm::normalize(glm::cross(up_, direction));
+    
+    // Handle degenerate case
+    if (glm::length(right) < 0.001f) {
+        // Up and direction are parallel, pick arbitrary right
+        right = glm::vec3(1.0f, 0.0f, 0.0f);
+        if (std::abs(glm::dot(right, direction)) > 0.9f) {
+            right = glm::vec3(0.0f, 0.0f, 1.0f);
+        }
+        right = glm::normalize(glm::cross(up_, direction));
+        if (glm::length(right) < 0.001f) {
+            right = glm::vec3(1.0f, 0.0f, 0.0f);
+        }
+    }
+    
+    // Recalculate proper up from right and direction
+    glm::vec3 localUp = glm::normalize(glm::cross(direction, right));
+    
+    // Create rotation quaternions
+    // Horizontal: rotate around camera's local up axis (screen vertical)
+    glm::quat rotH = glm::angleAxis(-deltaX * sensitivity, localUp);
+    
+    // Vertical: rotate around camera's local right axis (screen horizontal)
+    glm::quat rotV = glm::angleAxis(-deltaY * sensitivity, right);
+    
+    // Combine rotations (apply vertical first, then horizontal)
+    glm::quat rotation = rotH * rotV;
+    
+    // Apply rotation to both direction and up vector
+    glm::vec3 newDirection = rotation * direction;
+    glm::vec3 newUp = rotation * localUp;
+    
+    // Normalize
+    newDirection = glm::normalize(newDirection);
+    newUp = glm::normalize(newUp);
+    
+    // Update camera position and up
+    position_ = target_ + newDirection * distance_;
+    up_ = newUp;
 }
 
 void Camera::zoom(float delta) {
     distance_ += delta;
     distance_ = std::max(1.0f, distance_);
-    updatePositionFromAngles();
+    updatePositionFromDirection();
 }
 
 void Camera::setFOV(float fov) {
@@ -76,46 +117,62 @@ void Camera::followTarget(const glm::vec3& targetPosition, const glm::vec3& targ
         return;
     }
     
-    // Calculate camera position relative to target
-    glm::vec3 right = glm::normalize(glm::cross(targetForward, up_));
-    glm::vec3 up = glm::normalize(glm::cross(right, targetForward));
+    // Use world up for consistent orientation
+    glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
     
-    position_ = targetPosition + 
-                followOffset_.x * right + 
-                followOffset_.y * up + 
-                followOffset_.z * targetForward;
+    // Calculate camera position: behind and above the rover
+    // Position camera behind the rover (opposite of forward direction)
+    glm::vec3 behind = -glm::normalize(targetForward);
     
+    // Offset: behind the rover, then up
+    float distanceBehind = 80.0f;
+    float heightAbove = 35.0f;
+    
+    position_ = targetPosition + behind * distanceBehind + worldUp * heightAbove;
     target_ = targetPosition;
+    up_ = worldUp;
 }
 
 void Camera::reset() {
-    position_ = glm::vec3(0.0f, 0.0f, 10.0f);
     target_ = glm::vec3(0.0f, 0.0f, 0.0f);
-    up_ = glm::vec3(0.0f, 1.0f, 0.0f);
-    yaw_ = -90.0f;
-    pitch_ = 0.0f;
-    distance_ = 10.0f;
+    distance_ = 80.0f;   // High enough to see all 5 rovers
+    
+    // Top-down view: camera above, looking down
+    position_ = glm::vec3(0.0f, distance_, 0.0f);
+    up_ = glm::vec3(0.0f, 0.0f, -1.0f);  // "Forward" on screen is -Z
+    
     followMode_ = false;
 }
 
-void Camera::updatePositionFromAngles() {
-    float yawRad = glm::radians(yaw_);
-    float pitchRad = glm::radians(pitch_);
+void Camera::setAngles(float yaw, float pitch) {
+    // Convert angles to position
+    float yawRad = glm::radians(yaw);
+    float pitchRad = glm::radians(pitch);
     
-    position_.x = target_.x + distance_ * cosf(pitchRad) * cosf(yawRad);
-    position_.y = target_.y + distance_ * sinf(pitchRad);
-    position_.z = target_.z + distance_ * cosf(pitchRad) * sinf(yawRad);
-}
-
-void Camera::updateTargetFromPosition() {
-    glm::vec3 direction = glm::normalize(target_ - position_);
-    distance_ = glm::length(target_ - position_);
+    // Spherical to Cartesian
+    glm::vec3 direction;
+    direction.x = cosf(pitchRad) * cosf(yawRad);
+    direction.y = sinf(pitchRad);
+    direction.z = cosf(pitchRad) * sinf(yawRad);
     
-    yaw_ = glm::degrees(atan2f(direction.z, direction.x));
-    pitch_ = glm::degrees(asinf(direction.y));
+    position_ = target_ + direction * distance_;
+    
+    // Update up vector
+    glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
+    if (std::abs(pitch) > 85.0f) {
+        // Near poles, use different up
+        up_ = glm::vec3(0.0f, 0.0f, pitch > 0 ? -1.0f : 1.0f);
+    } else {
+        up_ = glm::normalize(glm::cross(glm::cross(direction, worldUp), direction));
+    }
 }
 
-void Camera::updatePositionFromTarget() {
-    updatePositionFromAngles();
+void Camera::setDistance(float distance) {
+    distance_ = std::max(1.0f, distance);
+    updatePositionFromDirection();
 }
 
+void Camera::updatePositionFromDirection() {
+    glm::vec3 direction = glm::normalize(position_ - target_);
+    position_ = target_ + direction * distance_;
+}

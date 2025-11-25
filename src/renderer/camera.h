@@ -3,6 +3,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 class Camera {
 public:
@@ -29,7 +30,7 @@ public:
 
     // Camera movement
     void translate(const glm::vec3& delta);
-    void rotate(float yaw, float pitch); // In degrees
+    void rotate(float deltaX, float deltaY); // Arcball rotation based on mouse delta
     void zoom(float delta);
 
     // Set projection parameters
@@ -44,6 +45,13 @@ public:
 
     // Reset camera
     void reset();
+    
+    // Set camera angles directly (for 3D perspective setup)
+    void setAngles(float yaw, float pitch);
+    
+    // Set camera distance from target
+    void setDistance(float distance);
+    float getDistance() const { return distance_; }
 
 private:
     glm::vec3 position_;
@@ -54,12 +62,13 @@ private:
     float nearPlane_;
     float farPlane_;
     
-    float yaw_;         // Horizontal rotation
-    float pitch_;        // Vertical rotation
     float distance_;    // Distance from target
     
     bool followMode_;
     glm::vec3 followOffset_;
+    
+    // Helper methods
+    void updatePositionFromDirection();
 };
 
 #endif // CAMERA_H

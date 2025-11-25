@@ -22,6 +22,7 @@ public:
 
     // Set rendering mode
     void setWireframe(bool wireframe) { wireframe_ = wireframe; }
+    bool isWireframe() const { return wireframe_; }
 
 private:
     std::unique_ptr<Shader> shader_;

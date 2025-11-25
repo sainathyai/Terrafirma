@@ -1,11 +1,4 @@
 #include "terrain_renderer.h"
-#ifdef USE_GLAD
-#include <glad/glad.h>
-#else
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <gl/GL.h>
-#endif
 #include <iostream>
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
@@ -45,7 +38,7 @@ void TerrainRenderer::createShader() {
     shader_ = std::make_unique<Shader>();
     
     const char* vertexShaderSource = R"(
-        #version 330 core
+        #version 450 core
         layout (location = 0) in vec3 aPos;
         layout (location = 1) in vec3 aNormal;
         uniform mat4 model;
@@ -61,7 +54,7 @@ void TerrainRenderer::createShader() {
     )";
     
     const char* fragmentShaderSource = R"(
-        #version 330 core
+        #version 450 core
         in vec3 FragPos;
         in vec3 Normal;
         out vec4 FragColor;
@@ -91,10 +84,7 @@ void TerrainRenderer::createShader() {
 }
 
 void TerrainRenderer::updateTerrain(const TerrainMap& terrainMap) {
-    if (!terrainMap.needsUpdate()) {
-        return;
-    }
-    
+    // Always update buffers when called - the caller decides when to update
     updateBuffers(terrainMap);
     needsUpdate_ = false;
 }
@@ -106,44 +96,52 @@ void TerrainRenderer::updateBuffers(const TerrainMap& terrainMap) {
     
     triangleCount_ = triangles.size();
     
+    std::cout << "[TERRAIN] updateBuffers: " << vertices.size() << " vertices, " 
+              << triangles.size() << " triangles, " << normals.size() << " normals" << std::endl;
+    
     if (vertices.empty() || triangles.empty()) {
+        std::cout << "[TERRAIN] Empty data, skipping buffer update" << std::endl;
         return;
     }
     
     glBindVertexArray(VAO_);
     
-    // Vertices
+    // Vertices - use subdata if buffer is large enough
     glBindBuffer(GL_ARRAY_BUFFER, VBO_);
-    glBufferData(GL_ARRAY_BUFFER, 
-                 vertices.size() * sizeof(glm::vec3),
-                 vertices.data(), 
-                 GL_DYNAMIC_DRAW);
+    size_t vertexSize = vertices.size() * sizeof(glm::vec3);
+    // For now, always use glBufferData (could optimize with subdata if buffer size tracked)
+    glBufferData(GL_ARRAY_BUFFER, vertexSize, vertices.data(), GL_DYNAMIC_DRAW);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
     glEnableVertexAttribArray(0);
     
     // Normals
     if (!normals.empty() && normals.size() == vertices.size()) {
         glBindBuffer(GL_ARRAY_BUFFER, normalVBO_);
-        glBufferData(GL_ARRAY_BUFFER,
-                     normals.size() * sizeof(glm::vec3),
-                     normals.data(),
-                     GL_DYNAMIC_DRAW);
+        size_t normalSize = normals.size() * sizeof(glm::vec3);
+        glBufferData(GL_ARRAY_BUFFER, normalSize, normals.data(), GL_DYNAMIC_DRAW);
         glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(glm::vec3), (void*)0);
         glEnableVertexAttribArray(1);
     }
     
     // Indices
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, EBO_);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                 triangles.size() * sizeof(glm::uvec3),
-                 triangles.data(),
-                 GL_DYNAMIC_DRAW);
+    size_t indexSize = triangles.size() * sizeof(glm::uvec3);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, indexSize, triangles.data(), GL_DYNAMIC_DRAW);
     
     glBindVertexArray(0);
 }
 
 void TerrainRenderer::render(const glm::mat4& view, const glm::mat4& projection) {
-    if (!shader_ || triangleCount_ == 0 || VAO_ == 0) {
+    if (!shader_) {
+        std::cerr << "[TERRAIN RENDER] No shader!" << std::endl;
+        return;
+    }
+    if (triangleCount_ == 0) {
+        // Silently skip - no terrain data yet
+        return;
+    }
+    if (VAO_ == 0) {
+        std::cerr << "[TERRAIN RENDER] No VAO!" << std::endl;
         return;
     }
     

@@ -2,15 +2,54 @@
 #include <fstream>
 #include <sstream>
 #include <iostream>
+#include <regex>
+#include <cstring>
+#include <cstdio>
 #ifdef USE_GLAD
 #include <glad/glad.h>
-#else
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <gl/GL.h>
 #endif
 
 Shader::Shader() : ID_(0) {
+}
+
+std::string Shader::adjustShaderVersion(const std::string& source) {
+    // Detect maximum GLSL version supported
+    // Mesa software renderer (llvmpipe) supports up to 4.50
+    // Hardware drivers typically support 4.60
+    
+    // Check if renderer is Mesa software
+    const char* renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+    bool isMesaSoftware = renderer && (strstr(renderer, "llvmpipe") != nullptr || 
+                                        strstr(renderer, "softpipe") != nullptr);
+    
+    // Get GLSL version
+    int glslMajor = 0, glslMinor = 0;
+    const char* glslVersion = reinterpret_cast<const char*>(glGetString(GL_SHADING_LANGUAGE_VERSION));
+    if (glslVersion) {
+        sscanf(glslVersion, "%d.%d", &glslMajor, &glslMinor);
+    }
+    
+    // Determine target version
+    int targetMajor = 4, targetMinor = 50; // Default to 4.50 for compatibility
+    if (!isMesaSoftware && glslMajor >= 4 && glslMinor >= 60) {
+        targetMajor = 4;
+        targetMinor = 60; // Use 4.60 if hardware supports it
+    } else if (glslMajor >= 4 && glslMinor >= 50) {
+        targetMajor = 4;
+        targetMinor = 50; // Use 4.50 for Mesa software
+    } else {
+        targetMajor = 3;
+        targetMinor = 30; // Fallback to 3.30
+    }
+    
+    // Replace version directive
+    std::regex versionRegex(R"(#version\s+\d+\s+core)");
+    std::ostringstream versionStr;
+    versionStr << "#version " << targetMajor << targetMinor << " core";
+    
+    std::string adjusted = std::regex_replace(source, versionRegex, versionStr.str());
+    
+    return adjusted;
 }
 
 Shader::~Shader() {
@@ -37,8 +76,12 @@ bool Shader::loadFromFiles(const std::string& vertexPath, const std::string& fra
 }
 
 bool Shader::loadFromSource(const std::string& vertexSource, const std::string& fragmentSource) {
-    const char* vShaderCode = vertexSource.c_str();
-    const char* fShaderCode = fragmentSource.c_str();
+    // Adjust shader versions to match supported GLSL version
+    std::string adjustedVertex = adjustShaderVersion(vertexSource);
+    std::string adjustedFragment = adjustShaderVersion(fragmentSource);
+    
+    const char* vShaderCode = adjustedVertex.c_str();
+    const char* fShaderCode = adjustedFragment.c_str();
 
     // Vertex shader
     unsigned int vertex = glCreateShader(GL_VERTEX_SHADER);

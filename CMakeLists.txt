@@ -1,7 +1,7 @@
-cmake_minimum_required(VERSION 3.15)
+cmake_minimum_required(VERSION 3.20)
 project(RoverVisualizer VERSION 1.0.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -23,8 +23,15 @@ find_package(glm QUIET)
 # GLAD (OpenGL loader)
 # Option 1: Use GLAD if available
 if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/glad/include/glad/glad.h)
-    add_subdirectory(third_party/glad)
-    set(USE_GLAD TRUE)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/third_party/glad/CMakeLists.txt)
+        add_subdirectory(third_party/glad)
+        set(USE_GLAD TRUE)
+    else()
+        message(WARNING "GLAD found but CMakeLists.txt missing. Creating it...")
+        # GLAD will be handled manually below
+        set(USE_GLAD TRUE)
+        set(GLAD_MANUAL TRUE)
+    endif()
 # Option 2: Use system OpenGL loader (GLFW provides one)
 else()
     message(STATUS "GLAD not found, using GLFW's OpenGL loader")
@@ -76,6 +83,11 @@ if(TARGET glad)
     target_link_libraries(${PROJECT_NAME} PRIVATE glad)
     target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/third_party/glad/include)
     target_compile_definitions(${PROJECT_NAME} PRIVATE USE_GLAD)
+elseif(GLAD_MANUAL)
+    # Manual GLAD setup (if CMakeLists.txt doesn't exist)
+    target_sources(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/third_party/glad/src/glad.c)
+    target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_SOURCE_DIR}/third_party/glad/include)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE USE_GLAD)
 else()
     # Use GLFW's OpenGL loader - we'll modify code to use glfwGetProcAddress directly
     target_compile_definitions(${PROJECT_NAME} PRIVATE USE_GLFW_LOADER)
@@ -84,7 +96,7 @@ endif()
 # ImGui linking
 if(TARGET imgui)
     target_link_libraries(${PROJECT_NAME} PRIVATE imgui)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE IMGUI_IMPL_OPENGL_LOADER_GL3)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE IMGUI_IMPL_OPENGL_LOADER_GLAD)
     target_compile_definitions(${PROJECT_NAME} PRIVATE IMGUI_AVAILABLE)
 endif()
 
@@ -96,5 +108,10 @@ endif()
 # Platform-specific
 if(UNIX AND NOT APPLE)
     target_link_libraries(${PROJECT_NAME} PRIVATE pthread)
+endif()
+
+# Web server needs network libraries
+if(UNIX)
+    target_link_libraries(${PROJECT_NAME} PRIVATE)
 endif()
 

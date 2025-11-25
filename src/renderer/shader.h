@@ -1,6 +1,14 @@
 #ifndef SHADER_H
 #define SHADER_H
 
+// Prevent GLFW from including OpenGL
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#ifdef USE_GLAD
+#include <glad/glad.h>
+#endif
+
 #include <string>
 #include <glm/glm.hpp>
 
@@ -25,6 +33,7 @@ private:
     unsigned int ID_;
     bool checkCompileErrors(unsigned int shader, const std::string& type);
     std::string readFile(const std::string& filepath);
+    std::string adjustShaderVersion(const std::string& source);
 };
 
 #endif // SHADER_H

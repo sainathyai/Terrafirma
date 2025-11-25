@@ -232,11 +232,27 @@ int main(int argc, char** argv)
 
     auto startTime = std::chrono::steady_clock::now();
 
+    // Check for --loop flag
+    bool loopData = false;
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--loop" || std::string(argv[i]) == "-l") {
+            loopData = true;
+        }
+    }
+    
     // Read line by line
     std::string line;
     while (true) {
         if (!std::getline(fin, line)) {
             // End of file
+            if (loopData) {
+                // Reset to beginning of file and continue
+                fin.clear();
+                fin.seekg(0, std::ios::beg);
+                startTime = std::chrono::steady_clock::now();
+                std::cout << "Looping rover " << roverID << " data...\n";
+                continue;
+            }
             break;
         }
         if (line.empty()) {

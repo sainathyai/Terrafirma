@@ -1,8 +1,10 @@
 #ifndef INPUT_HANDLER_H
 #define INPUT_HANDLER_H
 
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 #include "../renderer/camera.h"
+#include <imgui.h>
 #include <memory>
 
 class InputHandler {
@@ -30,7 +32,10 @@ private:
     bool rightMousePressed_;
     double lastMouseX_;
     double lastMouseY_;
+    double lastRightMouseX_;  // Separate tracking for right mouse (panning)
+    double lastRightMouseY_;
     bool firstMouse_;
+    bool firstRightMouse_;
 
     // Keyboard state
     bool keys_[1024];

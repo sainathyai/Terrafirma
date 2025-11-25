@@ -1,226 +1,197 @@
-# Rover Visualization System
+# Rover Visualizer
 
-## Overview
+A real-time 3D visualization application for monitoring and controlling autonomous rovers using LiDAR data streams.
 
-This project contains both the rover emulator and the visualization application for monitoring and controlling autonomous rovers in a 3D environment.
+![Ubuntu 22.04](https://img.shields.io/badge/Ubuntu-22.04-orange)
+![OpenGL](https://img.shields.io/badge/OpenGL-4.x-blue)
+![C++20](https://img.shields.io/badge/C++-20-blue)
 
----
+## Features
 
-# Rover Visualizer Application
+- **3D Visualization**: Real-time rendering of rover positions and LiDAR point clouds
+- **Terrain Mapping**: Persistent terrain surface built from incoming LiDAR data
+- **Multi-Rover Support**: Monitor and control up to 5 rovers simultaneously
+- **Full 3D Camera**: Arcball rotation, pan, zoom - view from any angle
+- **Web UI**: Browser-based visualization on ports 8080, 8081, 8082
+- **Command Interface**: Control rover buttons (0-3) via ImGui UI
+- **Reference Grid**: 3D ground plane grid for spatial reference
+- **Color-coded Rovers**: Each rover has a distinct color (Red, Green, Blue, Yellow, Magenta)
 
-## Building the Visualizer
+## Quick Start (Ubuntu 22.04)
 
-### Prerequisites (Ubuntu 22.04)
+### 1. Install Dependencies
 ```bash
+chmod +x install.sh build.sh run.sh
+./install.sh
+```
+
+### 2. Build
+```bash
+./build.sh
+```
+
+### 3. Run
+```bash
+./run.sh
+```
+
+The visualizer window will open with a top-down view showing all 5 rovers.
+
+## Controls
+
+| Input | Action |
+|-------|--------|
+| **Left Mouse Drag** | Rotate camera (3D orbit) |
+| **Right Mouse Drag** | Pan camera |
+| **Scroll Wheel** | Zoom in/out |
+| **WASD** | Move camera |
+| **Q/E** | Move camera up/down |
+| **1-5** | Select rover |
+| **R** | Reset camera to top-down view |
+| **F** | Fit all rovers in view |
+| **G** | Toggle reference grid |
+| **T** | Toggle wireframe terrain |
+| **ESC** | Exit |
+
+## Web UI Access
+
+The application starts three web servers:
+
+| Port | Description |
+|------|-------------|
+| `http://localhost:8080` | Frame streaming UI (video feed) |
+| `http://localhost:8081` | WebGL data streaming |
+| `http://localhost:8082` | Three.js 3D visualization |
+
+Open `web_ui_3d.html` in a browser for the Three.js web interface.
+
+## Command Line Options
+
+```bash
+./run.sh [OPTIONS]
+
+Options:
+  --no-noise    Run emulator without sensor noise (debugging)
+  --debug, -d   Enable verbose logging
+  --no-loop     Don't loop data (exit when data ends)
+  --rovers N    Number of rovers to simulate (default: 5)
+  --help, -h    Show help
+```
+
+## Manual Installation
+
+```bash
+# Install system packages
 sudo apt-get update
-sudo apt-get install -y \
-    build-essential \
-    cmake \
-    libglfw3-dev \
-    libgl1-mesa-dev \
-    libglu1-mesa-dev \
-    libglm-dev
+sudo apt-get install -y build-essential cmake git \
+    libglfw3-dev libgl1-mesa-dev libglu1-mesa-dev libglm-dev
+
+# Clone third-party libraries (if not present)
+git clone --depth 1 https://github.com/ocornut/imgui.git third_party/imgui
+git clone --depth 1 https://github.com/g-truc/glm.git third_party/glm
+
+# Extract data files
+cd data && for f in *.tar.xz; do tar -xJf "$f"; done && cd ..
+
+# Build
+mkdir -p build && cd build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+make -j$(nproc)
+cd ..
+
+# Build emulator
+g++ -O2 -o rover_emulator emulator/rover_emulator.cpp -lpthread
 ```
 
-### Clone ImGui (if not using submodule)
+## Running on WSL (Windows Subsystem for Linux)
+
+For WSL users with an X server (VcXsrv, WSLg, etc.):
+
 ```bash
-git clone https://github.com/ocornut/imgui.git third_party/imgui
+# Set display
+export DISPLAY=:0
+
+# Run
+./run.sh
 ```
 
-### Build
+If you see OpenGL errors, the application will fall back to headless mode with web UI only.
+
+## Docker (Alternative)
+
 ```bash
-mkdir build
-cd build
-cmake ..
-make
+# Build container
+docker build -t rover-visualizer .
+
+# Run with display forwarding
+docker run -it --rm \
+    -e DISPLAY=$DISPLAY \
+    -v /tmp/.X11-unix:/tmp/.X11-unix \
+    -p 8080:8080 -p 8081:8081 -p 8082:8082 \
+    rover-visualizer
 ```
 
-### Run
+## Project Structure
+
+```
+├── src/                    # Application source code
+│   ├── core/              # Main application logic
+│   ├── data/              # Data structures (point cloud, terrain)
+│   ├── input/             # Mouse/keyboard handling
+│   ├── network/           # UDP communication
+│   ├── renderer/          # OpenGL rendering
+│   ├── ui/                # ImGui interface
+│   └── web/               # Web server for browser UI
+├── emulator/              # Rover emulator source
+├── third_party/           # Dependencies (ImGui, GLM, GLAD)
+├── data/                  # Rover telemetry data files
+├── web_ui_3d.html        # Three.js web interface
+├── install.sh            # Dependency installation
+├── build.sh              # Build script
+└── run.sh                # Run application
+```
+
+## Network Protocol
+
+All communication uses UDP on localhost:
+
+| Port | Description |
+|------|-------------|
+| `9000 + RoverID` | Pose data (position/orientation) |
+| `10000 + RoverID` | LiDAR point cloud data |
+| `11000 + RoverID` | Button telemetry output |
+| `8000 + RoverID` | Button command input |
+
+Data is transmitted at **10 Hz**.
+
+## Troubleshooting
+
+### No window appears
+- Check if `DISPLAY` is set: `echo $DISPLAY`
+- For WSL: ensure X server is running (VcXsrv, WSLg)
+- The app will fall back to headless mode - use web UI at `http://localhost:8082`
+
+### OpenGL errors
+- The app tries OpenGL 4.5 → 4.3 → 4.1 → 3.3 automatically
+- Mesa software rendering is supported
+
+### Rovers not visible
+- Press **F** to fit all rovers in view
+- Rovers are rendered as colored boxes at their positions
+
+### Build errors
 ```bash
-./bin/RoverVisualizer
+# Clean rebuild
+rm -rf build
+./build.sh
 ```
 
----
+## Requirements
 
-# Rover Emulator - Overview
+- Ubuntu 22.04 (or compatible Linux)
+- OpenGL 3.3+ capable GPU (or software rendering)
+- ~500MB disk space (including data files)
 
-The rover emulator simulates multiple autonomous rovers by reading telemetry data from predefined files and streaming it over UDP on localhost. The emulator reads position and LiDAR data at a fixed 10Hz frequency.
+## License
 
-For debugging purposes, a commandline argument can be specified to elminate simulated sensor noise in the readings. The solution will be evaluated off of its ability to handle the program running without the --no-noise flag, however. See `Running the Emulator` for details
-
-## Directory Structure
-```
-/project_root
-│── emulator/
-│   ├── rover_emulator.cpp  # Main source file
-│   ├── rover_profiles.h    # Rover profile definitions
-│── data/                   # Contains rover data files
-│── run_rovers.sh           # Script to launch multiple rovers
-│── Makefile                # Compilation instructions
-```
-
-## Compilation Instructions
-To compile the emulator, run:
-```sh
-make
-```
-
-To clean up compiled files:
-```sh
-make clean
-```
-
-Data files required for the emulator are .gz compressed inside data/
-run `make extract` to extract them.
-
-## Running the Emulator
-To run the full set of 5-rover emulators with full noise characteristics, run
-```sh
-make run
-```
-To run without noise for debugging purposes, run
-```sh
-make run-noiseless
-```
-
-To manually start an emulator for a specific rover with an optional `--no-noise` flag
-```sh
-./rover_emulator <ROVER_ID>
-```
-Example:
-```sh
-./rover_emulator 1
-```
-
-To run five concurrent rover instances, use:
-```sh
-./run_rovers.sh
-```
-
-
-## Termination
-If `run_rovers.sh` is terminated, all running rover instances are killed automatically.
-
-# Rover Emulator - Data Interface Specification
-
-## **1. Network Ports**
-Each rover sends:
-- **Pose (Position/Orientation) Data** on **port `9000 + RoverID`**.
-- **LiDAR (Point Cloud) Data** on **port `10000 + RoverID`**.
-
-All traffic is **UDP** on **localhost (127.0.0.1)**.
-
-**Example:**
-- Rover **ID=1** → Pose on port `9001`, LiDAR on port `10001`.
-- Rover **ID=2** → Pose on port `9002`, LiDAR on port `10002`.
-- etc.
-More details can be found in `emulator/rover_profiles.h`
-
----
-
-## **2. Pose Packet Structure**
-Each pose packet is a **binary** structure sent in a single UDP datagram:
-
-```cpp
-#pragma pack(push, 1)
-struct PosePacket {
-    double timestamp;    // Seconds since emulator start
-    float  posX;         // X position (units)
-    float  posY;         // Y position (units)
-    float  posZ;         // Z position (units)
-    float  rotXdeg;      // Roll or X rotation (degrees)
-    float  rotYdeg;      // Pitch or Y rotation (degrees)
-    float  rotZdeg;      // Yaw or Z rotation (degrees)
-};
-#pragma pack(pop)
-```
-
-- **Timestamp** is a `double` representing **seconds since the emulator started**.
-
----
-
-## **3. LiDAR Packet Structure**
-LiDAR data is **chunked** so it can fit within safe UDP packet sizes. Each LiDAR “scan” from the data file is broken into **N** chunks. Each chunk is a **binary** structure:
-
-```cpp
-static const size_t MAX_LIDAR_POINTS_PER_PACKET = 100;
-
-#pragma pack(push, 1)
-struct LidarPacketHeader {
-    double   timestamp;       // Same as PosePacket timestamp
-    uint32_t chunkIndex;      // Which chunk this is
-    uint32_t totalChunks;     // Total chunks for this scan
-    uint32_t pointsInThisChunk;
-};
-
-struct LidarPoint {
-    float x;
-    float y;
-    float z;
-};
-
-struct LidarPacket {
-    LidarPacketHeader header;
-    LidarPoint points[MAX_LIDAR_POINTS_PER_PACKET];
-};
-#pragma pack(pop)
-```
-
-### **Transmission Details**
-- Each chunk is sent in **one UDP datagram**.
-- The actual bytes sent (`packetSize`) = `sizeof(LidarPacketHeader) + (pointsInThisChunk * sizeof(LidarPoint))`.
-- **`chunkIndex`** runs from `0` to `totalChunks - 1`.
-- **`pointsInThisChunk`** is how many points are in the current chunk.
-- **`timestamp`** in the header matches the PosePacket timestamp for correlation.
-
-**Example Calculation:**
-- If a LiDAR scan has 350 points, it’s split into **4** chunks (3 full chunks of 100 points, and 1 chunk of 50 points).
-- The receiver can reassemble the full point cloud for that timestamp by collecting chunks **0..3**.
-
----
-
-## **4. Button State Control**
-Each rover listens for **button state commands** and transmits the **current button states**.
-
-### **4.1 Button Command Input**
-- **Port:** `8000 + RoverID` (e.g., `8001` for rover `1`)
-- **Format:** **1-byte (`uint8_t`) UDP message**, where each **bit** represents a **button state**:
-  - **Bit 0** → Button 0 (1 = ON, 0 = OFF)
-  - **Bit 1** → Button 1 (1 = ON, 0 = OFF)
-  - **Bit 2** → Button 2 (1 = ON, 0 = OFF)
-  - **Bit 3** → Button 3 (1 = ON, 0 = OFF)
-- The rover updates **internal button states** upon receiving a command.
-
-### **4.2 Button Telemetry Output**
-- **Port:** `11000 + RoverID` (e.g., `11001` for rover `1`)
-- **Sent at:** **10Hz** (same as pose & LiDAR)
-- **Format:** `VehicleTelem` struct:
-  
-  ```cpp
-  #pragma pack(push, 1)
-  struct VehicleTelem {
-      double timestamp;   // Same as PosePacket timestamp
-      uint8_t buttonStates; // Bitfield for button states (4 bits used)
-  };
-  #pragma pack(pop)
-  ```
-
-- **Example:**
-  - A `buttonStates` value of `0b00001001` (`9` in decimal) means:
-    - **Button 0: ON**
-    - **Button 1: OFF**
-    - **Button 2: OFF**
-    - **Button 3: ON**
-
----
-
-## **Summary**
-- **Four Ports per Rover**:
-  - **Pose Data** (`9000 + RoverID`)
-  - **LiDAR Data** (`10000 + RoverID`)
-  - **Button Telemetry** (`11000 + RoverID`)
-  - **Button Commands** (`8000 + RoverID`)
-- **Pose**: Single struct with **timestamp**, position (XYZ), and rotation (XYZ in degrees).
-- **LiDAR**: Multiple chunks per scan, each chunk includes a **header** plus an array of `(x,y,z)` points.
-- **Buttons**: Receives **1-byte bitfield** commands and reports **1-byte bitfield** telemetry.
-- **All traffic** is **sent via UDP** to **localhost** at a **10 Hz** rate.
+See individual library licenses in `third_party/`.

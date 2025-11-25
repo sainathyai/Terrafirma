@@ -1,13 +1,7 @@
 #include "renderer.h"
-#ifdef USE_GLAD
-#include <glad/glad.h>
-#else
-// Use GLFW's OpenGL loader
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <gl/GL.h>
-#endif
 #include <iostream>
+#include <cstring>
+#include <cstdio>
 
 Renderer::Renderer() : window_(nullptr), initialized_(false) {
 }
@@ -25,11 +19,11 @@ bool Renderer::initialize(GLFWwindow* window) {
         std::cerr << "Error: Failed to initialize GLAD" << std::endl;
         return false;
     }
+    std::cout << "Using GLAD OpenGL loader" << std::endl;
 #else
-    // GLFW already provides OpenGL context, just check version
-    int major, minor;
-    glfwGetVersion(&major, &minor, nullptr);
-    std::cout << "Using GLFW OpenGL loader (GLFW " << major << "." << minor << ")" << std::endl;
+    // GLFW provides OpenGL context, but we need extension loading
+    // For now, assume OpenGL functions are available
+    std::cout << "Using GLFW OpenGL context (extensions may not be loaded)" << std::endl;
 #endif
 
     // OpenGL settings
@@ -45,8 +39,78 @@ bool Renderer::initialize(GLFWwindow* window) {
     std::cout << "OpenGL Version: " << glGetString(GL_VERSION) << std::endl;
     std::cout << "OpenGL Renderer: " << glGetString(GL_RENDERER) << std::endl;
 
+    // Detect GPU capabilities
+    detectGPUCapabilities();
+
     initialized_ = true;
     return true;
+}
+
+void Renderer::detectGPUCapabilities() {
+    // Get OpenGL version
+    const char* versionStr = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    if (versionStr) {
+        sscanf(versionStr, "%d.%d", &capabilities_.majorVersion, &capabilities_.minorVersion);
+    }
+
+    // Check for extensions
+    // Try modern way first (OpenGL 3.0+)
+    GLint numExtensions = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &numExtensions);
+    if (numExtensions > 0) {
+        // Modern extension query
+        for (GLint i = 0; i < numExtensions; ++i) {
+#ifdef USE_GLAD
+            const char* ext = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, i));
+#else
+            // Fallback if glGetStringi not available
+            const char* ext = nullptr;
+#endif
+            if (ext) {
+                if (strstr(ext, "GL_ARB_buffer_storage")) capabilities_.persistentMapping = true;
+                if (strstr(ext, "GL_ARB_draw_indirect")) capabilities_.indirectRendering = true;
+                if (strstr(ext, "GL_ARB_compute_shader")) capabilities_.computeShaders = true;
+                if (strstr(ext, "GL_ARB_shader_storage_buffer_object")) capabilities_.shaderStorageBuffers = true;
+                if (strstr(ext, "GL_ARB_multi_draw_indirect")) capabilities_.multiDrawIndirect = true;
+            }
+        }
+    } else {
+        // Legacy extension string (deprecated but fallback)
+        const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+        if (extensions) {
+            if (strstr(extensions, "GL_ARB_buffer_storage")) capabilities_.persistentMapping = true;
+            if (strstr(extensions, "GL_ARB_draw_indirect")) capabilities_.indirectRendering = true;
+            if (strstr(extensions, "GL_ARB_compute_shader")) capabilities_.computeShaders = true;
+            if (strstr(extensions, "GL_ARB_shader_storage_buffer_object")) capabilities_.shaderStorageBuffers = true;
+            if (strstr(extensions, "GL_ARB_multi_draw_indirect")) capabilities_.multiDrawIndirect = true;
+        }
+    }
+
+    // Also check by version (extensions are core in newer versions)
+    if (capabilities_.majorVersion > 4 || 
+        (capabilities_.majorVersion == 4 && capabilities_.minorVersion >= 4)) {
+        capabilities_.persistentMapping = true;
+    }
+    if (capabilities_.majorVersion > 4 || 
+        (capabilities_.majorVersion == 4 && capabilities_.minorVersion >= 3)) {
+        capabilities_.computeShaders = true;
+        capabilities_.shaderStorageBuffers = true;
+        capabilities_.multiDrawIndirect = true;
+    }
+    if (capabilities_.majorVersion > 4 || 
+        (capabilities_.majorVersion == 4 && capabilities_.minorVersion >= 0)) {
+        capabilities_.indirectRendering = true;
+    }
+
+    // Print capabilities
+    std::cout << "\n=== GPU Capabilities ===" << std::endl;
+    std::cout << "OpenGL " << capabilities_.majorVersion << "." << capabilities_.minorVersion << std::endl;
+    std::cout << "Persistent Mapping: " << (capabilities_.persistentMapping ? "YES" : "NO") << std::endl;
+    std::cout << "Indirect Rendering: " << (capabilities_.indirectRendering ? "YES" : "NO") << std::endl;
+    std::cout << "Compute Shaders: " << (capabilities_.computeShaders ? "YES" : "NO") << std::endl;
+    std::cout << "Shader Storage Buffers: " << (capabilities_.shaderStorageBuffers ? "YES" : "NO") << std::endl;
+    std::cout << "Multi-Draw Indirect: " << (capabilities_.multiDrawIndirect ? "YES" : "NO") << std::endl;
+    std::cout << "========================\n" << std::endl;
 }
 
 void Renderer::beginFrame() {

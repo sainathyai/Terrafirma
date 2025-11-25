@@ -1,19 +1,24 @@
 # Build directories
 build/
+build_*/
 bin/
 lib/
+
+# Object files
 *.o
 *.a
 *.so
 *.dylib
+
+# Executables
 *.exe
 *.dll
+rover_emulator
 
 # CMake
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
-Makefile
 *.cmake
 !CMakeLists.txt
 
@@ -33,11 +38,19 @@ Makefile
 test_output/
 *.log
 
-# Data files (if extracted)
+# Data files (keep compressed, ignore extracted)
 data/*.dat
 !data/*.tar.xz
 
-# Third party (if using submodules, keep .gitmodules)
-third_party/*
-!third_party/.gitkeep
+# Third party dependencies (cloned during install)
+third_party/imgui/
+third_party/glm/
+# Keep GLAD - it's bundled with the project
+# third_party/glad/
 
+# Package managers
+vcpkg/
+node_modules/
+
+# ImGui settings
+imgui.ini

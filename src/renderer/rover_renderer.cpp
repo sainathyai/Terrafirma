@@ -1,11 +1,4 @@
 #include "rover_renderer.h"
-#ifdef USE_GLAD
-#include <glad/glad.h>
-#else
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#include <gl/GL.h>
-#endif
 #include <iostream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -39,7 +32,7 @@ bool RoverRenderer::initialize() {
     
     // Simple shader source (can be loaded from files later)
     const char* vertexShaderSource = R"(
-        #version 330 core
+        #version 450 core
         layout (location = 0) in vec3 aPos;
         uniform mat4 model;
         uniform mat4 view;
@@ -50,7 +43,7 @@ bool RoverRenderer::initialize() {
     )";
     
     const char* fragmentShaderSource = R"(
-        #version 330 core
+        #version 450 core
         out vec4 FragColor;
         uniform vec3 color;
         void main() {
@@ -145,16 +138,18 @@ void RoverRenderer::render(const std::vector<RoverState>& rovers,
 glm::mat4 RoverRenderer::getModelMatrix(const RoverState& state) const {
     glm::mat4 model = glm::mat4(1.0f);
     
-    // Translate to position
-    model = glm::translate(model, state.position);
+    // Translate to position, offset Y up so rover sits on top of ground
+    glm::vec3 pos = state.position;
+    pos.y += 2.0f;  // Lift rover above ground
+    model = glm::translate(model, pos);
     
     // Rotate (convert degrees to radians)
     model = glm::rotate(model, glm::radians(state.rotation.z), glm::vec3(0.0f, 0.0f, 1.0f)); // Yaw
     model = glm::rotate(model, glm::radians(state.rotation.y), glm::vec3(0.0f, 1.0f, 0.0f)); // Pitch
     model = glm::rotate(model, glm::radians(state.rotation.x), glm::vec3(1.0f, 0.0f, 0.0f)); // Roll
     
-    // Scale (rover size)
-    model = glm::scale(model, glm::vec3(2.0f, 1.0f, 1.5f)); // Make it look like a rover
+    // Scale (rover size) - make large enough to be visible from distance
+    model = glm::scale(model, glm::vec3(8.0f, 4.0f, 6.0f)); // Larger rover for visibility
     
     return model;
 }

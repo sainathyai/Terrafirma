@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <mutex>
+#include <vector>
 #include <glm/glm.hpp>
 
 struct RoverState {

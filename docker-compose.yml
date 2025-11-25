@@ -1,18 +1,27 @@
+# Rover Visualizer Docker Compose
+# Run with: docker-compose up
+
 version: '3.8'
 
 services:
   rover-visualizer:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
+    image: rover-visualizer:latest
     container_name: rover-visualizer
-    volumes:
-      - .:/workspace
-    working_dir: /workspace
-    stdin_open: true
-    tty: true
-    network_mode: host
+    
+    # X11 display forwarding for native display
     environment:
       - DISPLAY=${DISPLAY:-:0}
-    command: /bin/bash
-
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+    
+    # Network mode for UDP localhost communication
+    network_mode: host
+    
+    # GPU access (for hardware acceleration)
+    devices:
+      - /dev/dri:/dev/dri
+    
+    # Interactive mode
+    stdin_open: true
+    tty: true

@@ -2,6 +2,7 @@
 #define COMMAND_SENDER_H
 
 #include "rover_connection.h"
+#include "rover_manager.h"
 #include <cstdint>
 
 class CommandSender {

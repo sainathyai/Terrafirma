@@ -11,7 +11,7 @@ visualization of the environment and a control interface for interacting with th
 Core Feature Requirements
 1. 3D Visualization of Rover & LiDAR Data
 ○ The application should render and update the environment in real-time using the data
-streams available from the 5 rovers.
+streams available from the .005 rovers.
 ○ Each rover's position and orientation should be represented visually
 ○ The visualization should update dynamically as new LiDAR data arrives.
 ○ The terrain should be mapped and updated from incoming LiDAR points as the rovers

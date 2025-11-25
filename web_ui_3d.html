@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>Rover Visualizer - Three.js</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #0a0a12; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; }
+        
+        #control-panel {
+            position: fixed;
+            top: 15px;
+            right: 15px;
+            background: linear-gradient(135deg, rgba(20,20,35,0.95), rgba(15,15,25,0.98));
+            border-radius: 12px;
+            color: #e0e0e0;
+            min-width: 280px;
+            z-index: 1000;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        #control-panel.minimized .panel-content { display: none; }
+        
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 18px;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            cursor: pointer;
+        }
+        .panel-title {
+            font-weight: 600;
+            font-size: 15px;
+            background: linear-gradient(90deg, #f84, #fc6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .minimize-btn {
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 20px;
+            cursor: pointer;
+        }
+        .minimize-btn:hover { color: #fff; }
+        
+        .panel-content { padding: 15px 18px; }
+        
+        .section {
+            margin-bottom: 14px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .section:last-child { border-bottom: none; margin-bottom: 0; }
+        
+        .section-title {
+            font-size: 10px;
+            color: #668;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+        
+        .rover-btn {
+            background: rgba(40,40,60,0.8);
+            border: 1px solid rgba(80,80,120,0.3);
+            color: #aab;
+            padding: 8px 14px;
+            margin: 3px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 12px;
+            transition: all 0.2s;
+            font-weight: 500;
+        }
+        .rover-btn:hover {
+            background: rgba(60,60,90,0.9);
+            border-color: rgba(100,100,150,0.5);
+            transform: translateY(-1px);
+        }
+        .rover-btn.active {
+            background: linear-gradient(135deg, #c62, #e84);
+            border-color: #f95;
+            color: #fff;
+            box-shadow: 0 2px 12px rgba(230,100,50,0.3);
+        }
+        
+        .toggle-btn {
+            background: rgba(40,40,60,0.6);
+            border: 1px solid rgba(80,80,120,0.3);
+            color: #99a;
+            padding: 6px 12px;
+            margin: 3px;
+            cursor: pointer;
+            border-radius: 5px;
+            font-size: 11px;
+            transition: all 0.15s;
+        }
+        .toggle-btn:hover { background: rgba(60,60,90,0.8); }
+        .toggle-btn.active {
+            background: linear-gradient(135deg, #c62, #e84);
+            border-color: #f95;
+            color: #fff;
+        }
+        
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin: 4px 0;
+            padding: 2px 0;
+        }
+        .info-label { color: #668; }
+        .info-value { color: #fa6; font-family: 'Consolas', monospace; font-weight: 500; }
+        
+        .status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 8px;
+            box-shadow: 0 0 8px currentColor;
+        }
+        .status-dot.connected { background: #4c8; color: #4c8; }
+        .status-dot.disconnected { background: #c44; color: #c44; }
+        
+        .shortcuts { font-size: 10px; color: #557; line-height: 1.8; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head>
+<body>
+
+<div id="control-panel">
+    <div class="panel-header" onclick="togglePanel()">
+        <span class="panel-title">Three.js Rover Viewer</span>
+        <button class="minimize-btn" id="minBtn">−</button>
+    </div>
+    <div class="panel-content">
+        <div class="section">
+            <div style="margin-bottom:10px">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="connectionStatus">Connecting...</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Rovers:</span>
+                <span class="info-value" id="roverCount">0</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Points:</span>
+                <span class="info-value" id="pointCount">0</span>
+            </div>
+        </div>
+        
+        <div class="section">
+            <div class="section-title">Select Rover</div>
+            <div id="roverButtons"></div>
+        </div>
+        
+        <div class="section" id="roverInfoSection" style="display:none">
+            <div class="section-title">Rover <span id="selectedRoverId">1</span></div>
+            <div class="info-row"><span class="info-label">X:</span><span class="info-value" id="posX">-</span></div>
+            <div class="info-row"><span class="info-label">Y:</span><span class="info-value" id="posY">-</span></div>
+            <div class="info-row"><span class="info-label">Z:</span><span class="info-value" id="posZ">-</span></div>
+            <div class="info-row"><span class="info-label">Heading:</span><span class="info-value" id="heading">-</span></div>
+        </div>
+        
+        <div class="section">
+            <div class="section-title">Display</div>
+            <button class="toggle-btn" id="followBtn" onclick="toggleFollow()">Follow</button>
+            <button class="toggle-btn active" id="gridBtn" onclick="toggleGrid()">Grid</button>
+            <button class="toggle-btn active" id="pointsBtn" onclick="togglePoints()">Points</button>
+            <button class="toggle-btn active" id="terrainBtn" onclick="toggleTerrain()">Terrain</button>
+        </div>
+        
+        <div class="section">
+            <div class="section-title">Controls</div>
+            <div class="shortcuts">
+                Left-drag: Orbit | Right-drag: Pan | Scroll: Zoom<br>
+                1-5: Rover | F: Follow | R: Reset | G: Grid<br>
+                P: Points | T: Terrain
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// State
+var selectedRover = 1, followMode = false, showGrid = true, showPoints = true, showTerrain = true;
+var roverData = {}, pointCloudData = {}, terrainData = {vertices: [], triangles: []};
+var scene, camera, renderer, controls, grid, rovers = {}, pointClouds = {}, terrainMesh = null;
+var roverColors = [0x33ee77, 0xff8855, 0x5599ff, 0xdd55ff, 0xffdd33];
+var lastTerrainUpdate = 0, lastTerrainHash = '';
+
+function init() {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0a12);
+    scene.fog = new THREE.Fog(0x0a0a12, 500, 3000);
+    
+    camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 15000);
+    camera.position.set(300, 200, 300);
+    
+    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.insertBefore(renderer.domElement, document.body.firstChild);
+    
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(200, 0, 200);
+    controls.minDistance = 10;
+    controls.maxDistance = 5000;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    
+    grid = new THREE.GridHelper(1000, 40, 0x445566, 0x222233);
+    scene.add(grid);
+    
+    scene.add(new THREE.AmbientLight(0x555566));
+    var sun = new THREE.DirectionalLight(0xffffff, 0.8);
+    sun.position.set(200, 500, 200);
+    scene.add(sun);
+    var fill = new THREE.DirectionalLight(0x446688, 0.3);
+    fill.position.set(-200, 100, -200);
+    scene.add(fill);
+    
+    animate();
+}
+
+function createRover(id) {
+    var group = new THREE.Group();
+    var color = roverColors[(parseInt(id) - 1) % 5];
+    var body = new THREE.Mesh(
+        new THREE.BoxGeometry(5, 2.5, 4),
+        new THREE.MeshPhongMaterial({ color: color, shininess: 60 })
+    );
+    body.position.y = 1.25;
+    group.add(body);
+    
+    var nose = new THREE.Mesh(
+        new THREE.ConeGeometry(0.8, 2.5, 8),
+        new THREE.MeshPhongMaterial({ color: 0xffffff, emissive: 0x444444 })
+    );
+    nose.rotation.x = -Math.PI / 2;
+    nose.position.set(0, 1.25, 2.8);
+    group.add(nose);
+    
+    // Label
+    var canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 64;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 36px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('R' + id, 64, 42);
+    var texture = new THREE.CanvasTexture(canvas);
+    var sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true }));
+    sprite.position.y = 6;
+    sprite.scale.set(5, 2.5, 1);
+    group.add(sprite);
+    
+    scene.add(group);
+    return group;
+}
+
+function updateRover(id, data) {
+    if (!rovers[id]) rovers[id] = createRover(id);
+    rovers[id].position.set(data.position.x, data.position.y, data.position.z);
+    if (data.rotation) rovers[id].rotation.y = -data.rotation.y * Math.PI / 180;
+}
+
+function updatePointClouds() {
+    // Clean up old point clouds
+    Object.keys(pointClouds).forEach(function(id) {
+        scene.remove(pointClouds[id]);
+        pointClouds[id].geometry.dispose();
+    });
+    pointClouds = {};
+    
+    var totalPoints = 0;
+    Object.keys(pointCloudData).forEach(function(id) {
+        var pts = pointCloudData[id];
+        if (!pts || pts.length === 0) return;
+        totalPoints += pts.length;
+        
+        var geo = new THREE.BufferGeometry();
+        var positions = new Float32Array(pts.length * 3);
+        var colors = new Float32Array(pts.length * 3);
+        var color = new THREE.Color(roverColors[(parseInt(id) - 1) % 5]);
+        
+        for (var i = 0; i < pts.length; i++) {
+            positions[i * 3] = pts[i][0];
+            positions[i * 3 + 1] = pts[i][1];
+            positions[i * 3 + 2] = pts[i][2];
+            colors[i * 3] = color.r * 0.7;
+            colors[i * 3 + 1] = color.g * 0.7;
+            colors[i * 3 + 2] = color.b * 0.7;
+        }
+        
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        
+        var mat = new THREE.PointsMaterial({ size: 2, vertexColors: true, sizeAttenuation: true });
+        var points = new THREE.Points(geo, mat);
+        points.visible = showPoints;
+        scene.add(points);
+        pointClouds[id] = points;
+    });
+    
+    document.getElementById('pointCount').textContent = totalPoints.toLocaleString();
+}
+
+function updateTerrainMesh() {
+    var now = Date.now();
+    if (now - lastTerrainUpdate < 1000) return;
+    if (!terrainData.vertices || terrainData.vertices.length < 3 || !terrainData.triangles || terrainData.triangles.length === 0) return;
+    
+    // Check if data changed
+    var hash = terrainData.vertices.length + '_' + terrainData.triangles.length;
+    if (hash === lastTerrainHash) return;
+    
+    var maxIdx = terrainData.vertices.length - 1;
+    for (var i = 0; i < terrainData.triangles.length; i++) {
+        var tri = terrainData.triangles[i];
+        if (tri[0] > maxIdx || tri[1] > maxIdx || tri[2] > maxIdx || tri[0] < 0 || tri[1] < 0 || tri[2] < 0) return;
+    }
+    
+    lastTerrainUpdate = now;
+    lastTerrainHash = hash;
+    
+    if (terrainMesh) {
+        scene.remove(terrainMesh);
+        terrainMesh.geometry.dispose();
+        terrainMesh = null;
+    }
+    
+    var geo = new THREE.BufferGeometry();
+    var positions = [];
+    var colors = [];
+    
+    terrainData.triangles.forEach(function(tri) {
+        for (var i = 0; i < 3; i++) {
+            var v = terrainData.vertices[tri[i]];
+            if (v) {
+                positions.push(v[0], v[1], v[2]);
+                var h = Math.max(0, Math.min(1, (v[1] + 10) / 40));
+                colors.push(0.2 + h * 0.3, 0.5 + h * 0.2, 0.3 + h * 0.15);
+            }
+        }
+    });
+    
+    if (positions.length === 0) return;
+    
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+    geo.computeVertexNormals();
+    
+    var mat = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true, shininess: 10 });
+    terrainMesh = new THREE.Mesh(geo, mat);
+    terrainMesh.visible = showTerrain;
+    scene.add(terrainMesh);
+}
+
+function selectRover(id) {
+    selectedRover = id;
+    document.querySelectorAll('.rover-btn').forEach(function(b) { b.classList.remove('active'); });
+    var btn = document.getElementById('rover-btn-' + id);
+    if (btn) btn.classList.add('active');
+    document.getElementById('selectedRoverId').textContent = id;
+    
+    if (!followMode && roverData[id] && roverData[id].valid) {
+        controls.target.set(roverData[id].position.x, 0, roverData[id].position.z);
+    }
+}
+
+function toggleFollow() {
+    followMode = !followMode;
+    document.getElementById('followBtn').classList.toggle('active', followMode);
+    controls.enabled = !followMode;
+}
+
+function toggleGrid() {
+    showGrid = !showGrid;
+    grid.visible = showGrid;
+    document.getElementById('gridBtn').classList.toggle('active', showGrid);
+}
+
+function togglePoints() {
+    showPoints = !showPoints;
+    Object.values(pointClouds).forEach(function(p) { p.visible = showPoints; });
+    document.getElementById('pointsBtn').classList.toggle('active', showPoints);
+}
+
+function toggleTerrain() {
+    showTerrain = !showTerrain;
+    if (terrainMesh) terrainMesh.visible = showTerrain;
+    document.getElementById('terrainBtn').classList.toggle('active', showTerrain);
+}
+
+function togglePanel() {
+    document.getElementById('control-panel').classList.toggle('minimized');
+    document.getElementById('minBtn').textContent = document.getElementById('control-panel').classList.contains('minimized') ? '+' : '−';
+}
+
+function pollData() {
+    fetch('/api/roverData').then(function(r) { return r.json(); }).then(function(data) {
+        roverData = data.rovers || {};
+        var newPoints = data.pointClouds || {};
+        var newTerrain = data.terrain || { vertices: [], triangles: [] };
+        
+        var pointsChanged = JSON.stringify(newPoints) !== JSON.stringify(pointCloudData);
+        var terrainChanged = JSON.stringify(newTerrain) !== JSON.stringify(terrainData);
+        
+        pointCloudData = newPoints;
+        terrainData = newTerrain;
+        
+        if (pointsChanged) updatePointClouds();
+        if (terrainChanged) updateTerrainMesh();
+        
+        var keys = Object.keys(roverData);
+        document.getElementById('roverCount').textContent = keys.length;
+        document.getElementById('connectionStatus').textContent = 'Connected';
+        document.getElementById('statusDot').className = 'status-dot connected';
+        
+        // Update rover buttons
+        var btns = document.getElementById('roverButtons');
+        btns.innerHTML = '';
+        keys.forEach(function(id) {
+            var btn = document.createElement('button');
+            btn.className = 'rover-btn' + (parseInt(id) == selectedRover ? ' active' : '');
+            btn.id = 'rover-btn-' + id;
+            btn.textContent = 'R' + id;
+            btn.onclick = function() { selectRover(parseInt(id)); };
+            btns.appendChild(btn);
+            if (roverData[id].valid) updateRover(id, roverData[id]);
+        });
+        
+        // Update selected rover info
+        var r = roverData[selectedRover];
+        if (r && r.valid) {
+            document.getElementById('roverInfoSection').style.display = 'block';
+            document.getElementById('posX').textContent = r.position.x.toFixed(1);
+            document.getElementById('posY').textContent = r.position.y.toFixed(1);
+            document.getElementById('posZ').textContent = r.position.z.toFixed(1);
+            document.getElementById('heading').textContent = (r.rotation ? r.rotation.y.toFixed(1) : '0') + '°';
+            
+            if (followMode && rovers[selectedRover]) {
+                var pos = rovers[selectedRover].position;
+                var h = (r.rotation ? r.rotation.y : 0) * Math.PI / 180;
+                camera.position.set(pos.x - 80 * Math.sin(h), pos.y + 40, pos.z - 80 * Math.cos(h));
+                camera.lookAt(pos);
+            }
+        }
+    }).catch(function() {
+        document.getElementById('connectionStatus').textContent = 'Disconnected';
+        document.getElementById('statusDot').className = 'status-dot disconnected';
+    });
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (!followMode) controls.update();
+    renderer.render(scene, camera);
+}
+
+// Keyboard shortcuts
+document.addEventListener('keydown', function(e) {
+    if (e.key >= '1' && e.key <= '5') selectRover(parseInt(e.key));
+    else if (e.key.toLowerCase() === 'f') toggleFollow();
+    else if (e.key.toLowerCase() === 'r') { camera.position.set(300, 200, 300); controls.target.set(200, 0, 200); }
+    else if (e.key.toLowerCase() === 'g') toggleGrid();
+    else if (e.key.toLowerCase() === 'p') togglePoints();
+    else if (e.key.toLowerCase() === 't') toggleTerrain();
+    else if (e.key === 'Escape' && followMode) toggleFollow();
+});
+
+// Window resize
+window.addEventListener('resize', function() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Start
+init();
+setInterval(pollData, 200);
+</script>
+</body>
+</html>

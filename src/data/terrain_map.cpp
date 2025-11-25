@@ -10,21 +10,26 @@ TerrainMap::~TerrainMap() {
 
 void TerrainMap::addPoint(const glm::vec3& point) {
     std::lock_guard<std::mutex> lock(mutex_);
-    accumulatedPoints_.push_back(point);
+    
+    // Invert Y coordinate - LiDAR data has Y pointing down, OpenGL has Y pointing up
+    glm::vec3 correctedPoint = point;
+    correctedPoint.y = -point.y;
+    
+    accumulatedPoints_.push_back(correctedPoint);
     
     // Add to grid
-    auto gridPos = worldToGrid(point);
+    auto gridPos = worldToGrid(correctedPoint);
     auto& cell = grid_[gridPos];
-    cell.points.push_back(point);
+    cell.points.push_back(correctedPoint);
     
     // Update cell statistics
     if (cell.points.size() == 1) {
-        cell.minHeight = point.y;
-        cell.maxHeight = point.y;
-        cell.avgHeight = point.y;
+        cell.minHeight = correctedPoint.y;
+        cell.maxHeight = correctedPoint.y;
+        cell.avgHeight = correctedPoint.y;
     } else {
-        cell.minHeight = std::min(cell.minHeight, point.y);
-        cell.maxHeight = std::max(cell.maxHeight, point.y);
+        cell.minHeight = std::min(cell.minHeight, correctedPoint.y);
+        cell.maxHeight = std::max(cell.maxHeight, correctedPoint.y);
         
         // Recalculate average
         float sum = 0.0f;
@@ -40,19 +45,23 @@ void TerrainMap::addPoint(const glm::vec3& point) {
 void TerrainMap::addPoints(const std::vector<glm::vec3>& points) {
     std::lock_guard<std::mutex> lock(mutex_);
     for (const auto& point : points) {
-        accumulatedPoints_.push_back(point);
+        // Invert Y coordinate - LiDAR data has Y pointing down, OpenGL has Y pointing up
+        glm::vec3 correctedPoint = point;
+        correctedPoint.y = -point.y;
         
-        auto gridPos = worldToGrid(point);
+        accumulatedPoints_.push_back(correctedPoint);
+        
+        auto gridPos = worldToGrid(correctedPoint);
         auto& cell = grid_[gridPos];
-        cell.points.push_back(point);
+        cell.points.push_back(correctedPoint);
         
         if (cell.points.size() == 1) {
-            cell.minHeight = point.y;
-            cell.maxHeight = point.y;
-            cell.avgHeight = point.y;
+            cell.minHeight = correctedPoint.y;
+            cell.maxHeight = correctedPoint.y;
+            cell.avgHeight = correctedPoint.y;
         } else {
-            cell.minHeight = std::min(cell.minHeight, point.y);
-            cell.maxHeight = std::max(cell.maxHeight, point.y);
+            cell.minHeight = std::min(cell.minHeight, correctedPoint.y);
+            cell.maxHeight = std::max(cell.maxHeight, correctedPoint.y);
             
             float sum = 0.0f;
             for (const auto& p : cell.points) {
@@ -121,9 +130,9 @@ void TerrainMap::buildMeshFromGrid() {
             
             if (v0 != vertexIndices.end() && v1 != vertexIndices.end() && 
                 v2 != vertexIndices.end() && v3 != vertexIndices.end()) {
-                // Two triangles per quad
-                triangles_.emplace_back(v0->second, v1->second, v2->second);
-                triangles_.emplace_back(v1->second, v3->second, v2->second);
+                // Two triangles per quad - CCW winding for upward-facing normals
+                triangles_.emplace_back(v0->second, v2->second, v1->second);
+                triangles_.emplace_back(v1->second, v2->second, v3->second);
             }
         }
     }
